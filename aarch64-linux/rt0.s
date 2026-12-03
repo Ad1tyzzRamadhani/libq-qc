@@ -22,6 +22,20 @@ _start:
 
 // Fatal exit (status 1)
 panic:
+    cbz     x0, .Lpanic_exit
+    mov     x1, x0
+    mov     x2, #0
+.Lstrlen_loop:
+    ldrb    w3, [x1, x2]
+    cbz     w3, .Lstrlen_done
+    add     x2, x2, #1
+    b       .Lstrlen_loop
+.Lstrlen_done:
+    cbz     x2, .Lpanic_exit
+    mov     x8, #64
+    mov     x0, #2
+    svc     #0
+.Lpanic_exit:
     mov     x8, #93
     mov     x0, #1
     svc     #0
