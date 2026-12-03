@@ -8,6 +8,8 @@ __free_list_head:
 .global panic
 .global __qalloc
 .global __qfree
+.global __qwipe
+.global __qsys
 .extern main
 
 .text
@@ -39,6 +41,21 @@ panic:
     mov     x8, #93
     mov     x0, #1
     svc     #0
+
+__qsys:
+    // Sesuai ABI, x0-x5 sudah membawa argumen pertama sampai keenam.
+    // Kita pindahkan nomor syscall dari x0 ke x8, lalu geser argumen jika perlu,
+    // atau gunakan konvensi bahwa pemanggil menaruh n di x0 dan arg di x1-x6.
+    // Model standar: x0 = syscall_number, x1..x6 = args
+    mov     x8, x0          // Simpan nomor syscall ke x8
+    mov     x0, x1          // Geser arg1 ke x0
+    mov     x1, x2          // Geser arg2 ke x1
+    mov     x2, x3          // Geser arg3 ke x2
+    mov     x3, x4          // Geser arg4 ke x3
+    mov     x4, x5          // Geser arg5 ke x4
+    mov     x5, x6          // Geser arg6 ke x5
+    svc     #0              // Panggil kernel
+    ret         
 
 // Alokasi heap (free-list + brk expand)
 __qalloc:
@@ -110,3 +127,20 @@ __qfree:
     str     x0, [x1]
 .Lfree_done:
     ret
+
+__qwipe:
+    cbz     x0, .Lwipe_done
+    cmp     x1, #0
+    ble     .Lwipe_done
+    
+    mov     x2, x0          // x2 = pointer tujuan
+    mov     x3, x1          // x3 = ukuran byte
+
+.Lwipe_loop:
+    strb    wzr, [x2], #1   // Simpan zero byte ke [x2], lalu increment pointer
+    subs    x3, x3, #1      // Kurangi counter ukuran
+    b.ne    .Lwipe_loop
+
+.Lwipe_done:
+    ret
+
