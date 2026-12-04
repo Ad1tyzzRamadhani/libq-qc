@@ -9,6 +9,7 @@ __free_list_head:
 .global __qalloc
 .global __qfree
 .global __qwipe
+.global __qalloc_array
 .global __qsys
 .extern main
 
@@ -41,6 +42,63 @@ panic:
     mov     x8, #93
     mov     x0, #1
     svc     #0
+
+// Alokasi Array of Pointers: __qalloc_array(dim, elem_size)
+// Input:  x0 = jumlah dimensi/elemen (dim)
+//         x1 = ukuran byte per elemen (elem_size)
+// Output: x0 = pointer ke array pointer utama (T**) atau 0 jika gagal
+__qalloc_array:
+    // Simpan register callee-saved yang akan digunakan
+    stp     x19, x20, [sp, #-48]!
+    stp     x21, x22, [sp, #16]
+    stp     x23, x30, [sp, #32]
+
+    // Validasi parameter: jika dim == 0 atau elem_size == 0, gagal
+    cbz     x0, .Larray_alloc_fail
+    cbz     x1, .Larray_alloc_fail
+
+    mov     x19, x0             // x19 = dim (jumlah elemen)
+    mov     x20, x1             // x20 = elem_size (ukuran per elemen)
+
+    // 1. Alokasi wadah pointer utama: ukuran = sizeof(ptr) * dim = 8 * dim
+    // Kita panggil logika alokasi dengan menghitung (dim * 8)
+    mov     x0, x19
+    lsl     x0, x0, #3          // x0 = dim * 8 (ukuran wadah pointer)
+    bl      __qalloc            // Panggil __qalloc standar
+    cbz     x0, .Larray_alloc_fail
+
+    mov     x21, x0             // x21 = pointer wadah utama (void**)
+    mov     x22, #0             // x22 = counter loop (i = 0)
+
+.Larray_loop:
+    cmp     x22, x19
+    b.ge    .Larray_alloc_done
+
+    // Alokasi memori untuk elemen ke-i: __qalloc(elem_size)
+    mov     x0, x20
+    bl      __qalloc
+    cbz     x0, .Larray_alloc_fail // (Opsional: bisa tambahkan cleanup jika ingin robust)
+
+    // Simpan pointer elemen ke dalam wadah utama: arr[i] = element_ptr
+    str     x0, [x21, x22, lsl #3]
+
+    // Increment counter
+    add     x22, x22, #1
+    b       .Larray_loop
+
+.Larray_alloc_done:
+    mov     x0, x21             // Kembalikan pointer wadah utama di x0
+    b       .Larray_exit
+
+.Larray_alloc_fail:
+    mov     x0, #0              // Return NULL (0)
+
+.Larray_exit:
+    ldp     x23, x30, [sp, #32]
+    ldp     x21, x22, [sp, #16]
+    ldp     x19, x20, [sp], #48
+    ret
+
 
 __qsys:
     // Sesuai ABI, x0-x5 sudah membawa argumen pertama sampai keenam.
