@@ -43,62 +43,96 @@ panic:
     mov     x0, #1
     svc     #0
 
-// Alokasi Array of Pointers: __qalloc_array(dim, elem_size)
-// Input:  x0 = jumlah dimensi/elemen (dim)
-//         x1 = ukuran byte per elemen (elem_size)
-// Output: x0 = pointer ke array pointer utama (T**) atau 0 jika gagal
 __qalloc_array:
-    // Simpan register callee-saved yang akan digunakan
-    stp     x19, x20, [sp, #-48]!
-    stp     x21, x22, [sp, #16]
-    stp     x23, x30, [sp, #32]
-
-    // Validasi parameter: jika dim == 0 atau elem_size == 0, gagal
-    cbz     x0, .Larray_alloc_fail
-    cbz     x1, .Larray_alloc_fail
-
-    mov     x19, x0             // x19 = dim (jumlah elemen)
-    mov     x20, x1             // x20 = elem_size (ukuran per elemen)
-
-    // 1. Alokasi wadah pointer utama: ukuran = sizeof(ptr) * dim = 8 * dim
-    // Kita panggil logika alokasi dengan menghitung (dim * 8)
-    mov     x0, x19
-    lsl     x0, x0, #3          // x0 = dim * 8 (ukuran wadah pointer)
-    bl      __qalloc            // Panggil __qalloc standar
-    cbz     x0, .Larray_alloc_fail
-
-    mov     x21, x0             // x21 = pointer wadah utama (void**)
-    mov     x22, #0             // x22 = counter loop (i = 0)
-
-.Larray_loop:
-    cmp     x22, x19
-    b.ge    .Larray_alloc_done
-
-    // Alokasi memori untuk elemen ke-i: __qalloc(elem_size)
-    mov     x0, x20
-    bl      __qalloc
-    cbz     x0, .Larray_alloc_fail // (Opsional: bisa tambahkan cleanup jika ingin robust)
-
-    // Simpan pointer elemen ke dalam wadah utama: arr[i] = element_ptr
-    str     x0, [x21, x22, lsl #3]
-
-    // Increment counter
-    add     x22, x22, #1
-    b       .Larray_loop
-
-.Larray_alloc_done:
-    mov     x0, x21             // Kembalikan pointer wadah utama di x0
-    b       .Larray_exit
-
-.Larray_alloc_fail:
-    mov     x0, #0              // Return NULL (0)
-
-.Larray_exit:
-    ldp     x23, x30, [sp, #32]
-    ldp     x21, x22, [sp, #16]
-    ldp     x19, x20, [sp], #48
+    stp x29, x30, [sp, #-16]!
+    mov x29, sp
+    sub sp, sp, #176
+    str w0, [sp, #0]
+    str w1, [sp, #8]
+.L__qalloc_array_entry:
+    add x9, sp, #152
+    str x9, [sp, #16]
+    ldr w9, [sp, #0]
+    ldr x10, [sp, #16]
+    str w9, [x10]
+    add x9, sp, #156
+    str x9, [sp, #24]
+    ldr w9, [sp, #8]
+    ldr x10, [sp, #24]
+    str w9, [x10]
+    add x9, sp, #160
+    str x9, [sp, #32]
+    movz w9, #8
+    ldr w10, [sp, #0]
+    mul w9, w9, w10
+    str w9, [sp, #40]
+    ldr w0, [sp, #40]
+    bl __qalloc
+    str x0, [sp, #48]
+    ldr x9, [sp, #48]
+    str x9, [sp, #56]
+    ldr x9, [sp, #56]
+    ldr x10, [sp, #32]
+    str x9, [x10]
+    add x9, sp, #168
+    str x9, [sp, #64]
+    movz w9, #0
+    ldr x10, [sp, #64]
+    str w9, [x10]
+    b .L__qalloc_array_t7_while_cond
+.L__qalloc_array_t7_while_cond:
+    ldr x10, [sp, #64]
+    ldr w9, [x10]
+    str w9, [sp, #72]
+    ldr w9, [sp, #72]
+    ldr w10, [sp, #0]
+    cmp w9, w10
+    cset w9, lt
+    str w9, [sp, #80]
+    ldr w9, [sp, #80]
+    cmp w9, #0
+    b.ne .L__qalloc_array_t8_while_body
+    b .L__qalloc_array_t9_while_end
+.L__qalloc_array_t8_while_body:
+    ldr w0, [sp, #8]
+    bl __qalloc
+    str x0, [sp, #88]
+    ldr x9, [sp, #88]
+    str x9, [sp, #96]
+    ldr x10, [sp, #32]
+    ldr x9, [x10]
+    str x9, [sp, #104]
+    ldr x10, [sp, #64]
+    ldr w9, [x10]
+    str w9, [sp, #112]
+    ldr x10, [sp, #104]
+    ldr x11, [sp, #112]
+    movz x12, #8
+    mul x11, x11, x12
+    add x9, x10, x11
+    str x9, [sp, #120]
+    ldr x9, [sp, #96]
+    ldr x10, [sp, #120]
+    str x9, [x10]
+    ldr x10, [sp, #64]
+    ldr w9, [x10]
+    str w9, [sp, #128]
+    ldr w9, [sp, #128]
+    movz w10, #1
+    add w9, w9, w10
+    str w9, [sp, #136]
+    ldr w9, [sp, #136]
+    ldr x10, [sp, #64]
+    str w9, [x10]
+    b .L__qalloc_array_t7_while_cond
+.L__qalloc_array_t9_while_end:
+    ldr x10, [sp, #32]
+    ldr x9, [x10]
+    str x9, [sp, #144]
+    ldr x0, [sp, #144]
+    add sp, sp, #176
+    ldp x29, x30, [sp], #16
     ret
-
 
 __qsys:
     // Sesuai ABI, x0-x5 sudah membawa argumen pertama sampai keenam.
